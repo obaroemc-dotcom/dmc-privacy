@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>DMC</title>
+<style>
+  body{font-family:-apple-system,"Segoe UI",Roboto,sans-serif;background:#000;color:#fff;margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;text-align:center}
+  main{width:100%;max-width:360px;padding:32px}
+  .brand{letter-spacing:8px;font-weight:700}
+  h1{font-size:30px;margin:28px 0 12px}
+  p{color:#bbb;line-height:1.6}
+  form{margin-top:24px}
+  input,button{box-sizing:border-box;width:100%;font:inherit;border-radius:16px;padding:15px 16px;margin-top:12px}
+  input{background:#111;color:#fff;border:1px solid #333}
+  button{background:#fff;color:#000;border:0;font-weight:700}
+  button:disabled{opacity:.5}
+  [hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">DMC</div>
+  <h1 id="title">Email confirmed</h1>
+  <p id="text">Your account is ready. Go back to the DMC app and sign in.</p>
+  <form id="form" hidden>
+    <input id="pw" type="password" autocomplete="new-password" placeholder="New password" minlength="8" required>
+    <input id="again" type="password" autocomplete="new-password" placeholder="Type it again" minlength="8" required>
+    <button id="save">Save password</button>
+  </form>
+</main>
+<script>
+  // These two are the public values the app itself ships with.
+  var API = 'https://wjigiqiuvolfdtliwbxu.supabase.co/auth/v1';
+  var KEY = 'sb_publishable_sLFElcVOcgC66ezGAMe-sg_pE0wa048';
+
+  var $ = function (id) { return document.getElementById(id); };
+  function show(title, text) { $('title').textContent = title; $('text').textContent = text; }
+
+  var query = new URLSearchParams(location.search);
+  var hash = new URLSearchParams(location.hash.slice(1));
+  var token = hash.get('access_token');
+  // Keep the one-time codes out of the address bar and history.
+  history.replaceState(null, '', location.pathname);
+
+  if (query.get('error') || hash.get('error')) {
+    show('This link no longer works',
+      'It may already have been used, or it has expired. Open the DMC app and try again.');
+  } else if (hash.get('type') === 'recovery' && token) {
+    show('Choose a new password', 'At least 8 characters.');
+    $('form').hidden = false;
+  } else if (query.get('code')) {
+    // Links requested by older versions of the app end up here.
+    show('Link accepted',
+      'Go back to the DMC app and sign in. Resetting your password? Update DMC, then ask for a new link.');
+  }
+
+  $('form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if ($('pw').value !== $('again').value) { $('text').textContent = 'The two passwords do not match.'; return; }
+    $('save').disabled = true;
+    var headers = { apikey: KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
+    fetch(API + '/user', { method: 'PUT', headers: headers, body: JSON.stringify({ password: $('pw').value }) })
+      .then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (body) {
+          if (!res.ok) throw new Error(body.msg || body.message || 'That did not save. Ask for a new link in the app.');
+          $('form').hidden = true;
+          show('Password changed', 'Go back to the DMC app and sign in with your new password.');
+          // End the temporary session the link opened.
+          fetch(API + '/logout?scope=local', { method: 'POST', headers: headers }).catch(function () {});
+        });
+      })
+      .catch(function (err) {
+        $('save').disabled = false;
+        $('text').textContent = err.message === 'Failed to fetch' ? 'Check your connection and try again.' : err.message;
+      });
+  });
+</script>
+</body>
+</html>
